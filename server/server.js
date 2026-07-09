@@ -91,7 +91,8 @@ wss.on('connection', (ws, req) => {
   // sin presentarse en 5 s → fuera
   const timbre = setTimeout(() => { if (!jug) ws.close(1008, 'sin hola'); }, 5000);
 
-  ws.on('message', (raw) => {
+  // procesa UN mensaje del socket; los throw se cazan abajo, en el listener
+  const alMensaje = (raw) => {
     const m = P.leer(raw);
     if (!m) return;
     if (m.t === 'hola') {
@@ -144,6 +145,15 @@ wss.on('connection', (ws, req) => {
       const txt = filtro.chatLimpio(m.txt);
       if (txt) sala.chat(jug, txt);
     } else if (m.t === 'ping') sala.enviar(ws, m.ts !== undefined ? { t: 'pong', ts: m.ts } : { t: 'pong' });
+  };
+
+  // defensa en profundidad (paridad con tickTodas en sala.js): una excepción
+  // procesando UN mensaje no puede tumbar el proceso entero y expulsar a
+  // TODAS las salas — se loguea y el mundo sigue girando
+  ws.on('message', (raw) => {
+    try { alMensaje(raw); } catch (e) {
+      console.error(`[ws] mensaje de ${jug ? `${jug.nombre}#${jug.id}` : ip}:`, e.message);
+    }
   });
 
   ws.on('close', () => {
